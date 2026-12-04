@@ -5,6 +5,8 @@ import { commonErrorMessage, isUnclearWrite } from './lib/errors'
 import { getFeed, getPost, getTagPosts, getUserPosts, getUserProfile, getFollowUsers, setPostLike, setUserFollow, getComments, getReplies, createComment, deleteComment, getMyFeedProfile, updateFeedBio } from './lib/feed'
 import type { CursorPage, FeedPost, FeedProfile, FeedUser, FeedComment } from './lib/feed'
 import FeedEditor from './FeedEditor'
+import DraftEditor from './DraftEditor'
+import DraftList from './DraftList'
 import type { MyFeedProfile } from './lib/feed'
 import ConfirmDialog from './ConfirmDialog'
 import useFeedCooldown from './useFeedCooldown'
@@ -253,5 +255,5 @@ function MyProfile() {
 export default function FeedPage() {
   const location = useLocation()
   const editing = location.pathname.endsWith('/new') || location.pathname.endsWith('/edit')
-  return <section className="feed-page">{!editing && <nav className="feed-top"><Link to="/feed">피드</Link><Link to="/feed/me">내 프로필</Link><Link to="/feed/new">글쓰기</Link></nav>}<Routes key={location.pathname + location.search}><Route index element={<><h1>독서 이야기</h1><Posts /></>} /><Route path="me" element={<MyProfile />} /><Route path="new" element={<FeedEditor />} /><Route path="posts/:postId/edit" element={<FeedEditor />} /><Route path="posts/:postId" element={<PostDetail />} /><Route path="users/:publicId" element={<Profile />} /><Route path="users/:publicId/followers" element={<Users kind="followers" />} /><Route path="users/:publicId/following" element={<Users kind="following" />} /><Route path="tags/:tag" element={<TagPosts />} /></Routes></section>
+  return <section className="feed-page">{!editing && <nav className="feed-top"><Link to="/feed">피드</Link><Link to="/feed/me">내 프로필</Link><Link to="/feed/drafts">임시글</Link><Link to="/feed/new">글쓰기</Link></nav>}<Routes key={location.pathname + location.search}><Route index element={<><h1>독서 이야기</h1><Posts /></>} /><Route path="me" element={<MyProfile />} /><Route path="new" element={<DraftEditor />} /><Route path="drafts" element={<DraftList />} /><Route path="drafts/:draftId/edit" element={<DraftEditor />} /><Route path="posts/:postId/edit" element={<FeedEditor />} /><Route path="posts/:postId" element={<PostDetail />} /><Route path="users/:publicId" element={<Profile />} /><Route path="users/:publicId/followers" element={<Users kind="followers" />} /><Route path="users/:publicId/following" element={<Users kind="following" />} /><Route path="tags/:tag" element={<TagPosts />} /></Routes></section>
 }

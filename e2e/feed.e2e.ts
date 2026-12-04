@@ -5,6 +5,7 @@ test('모바일 피드에서 사진·좋아요·댓글·프로필을 사용하�
   const post = { id: 'post1', author: { public_id: 'reader', nickname: '숲속 독서가' }, body: '오늘은 나무 그늘 아래에서 책을 읽었어요.', tags: ['독서'], visibility: 'public', photos: [{ id: 'photo1', url: 'https://photos.e2e.test/cover.svg' }], like_count: 0, liked_by_me: false, comment_count: 0, is_mine: false, version: 1, created_at: '2026-12-04T00:00:00Z', updated_at: '2026-12-04T00:00:00Z' }
   const comments: unknown[] = []
   let created = false
+  let savedDraft = { id: 'draft1', body: null as string | null, tags: [] as string[], visibility: 'public', photos: [] as { id: string; url: string | null }[], version: 1, created_at: post.created_at, updated_at: post.updated_at }
   await page.route('https://photos.e2e.test/**', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000"><rect width="800" height="1000" fill="#9aab79"/><text x="80" y="470" font-size="76" fill="#1c3025">A quiet read</text></svg>' }))
   await mockBackend(page, async (route, url, method) => {
     if (url.pathname === '/feed') { await json(route, { items: [post], next_cursor: null }); return true }
@@ -18,7 +19,8 @@ test('모바일 피드에서 사진·좋아요·댓글·프로필을 사용하�
     if (url.pathname === '/users/reader') { await json(route, { ...post.author, bio: '매일 조금씩 읽어요.', post_count: 1, follower_count: 0, following_count: 0, is_following: false, is_me: false }); return true }
     if (url.pathname === '/users/reader/posts') { await json(route, { items: [post], next_cursor: null }); return true }
     if (url.pathname === '/feed/photos') { expect(route.request().postData()).toContain('client_photo_id'); await json(route, { id: 'uploaded', url: null }, 201); return true }
-    if (url.pathname === '/posts' && method === 'POST') { const body = route.request().postDataJSON(); expect(body.photo_ids).toEqual(['uploaded']); expect(body.client_post_id).toBeTruthy(); created = true; await json(route, { ...post, body: body.body, is_mine: true }, 201); return true }
+    if (url.pathname === '/drafts' && method === 'POST') { const body = route.request().postDataJSON(); expect(body.photo_ids).toEqual(['uploaded']); expect(body.client_draft_id).toBeTruthy(); savedDraft = { ...savedDraft, body: body.body, tags: body.tags, visibility: body.visibility, photos: body.photo_ids.map((id: string) => ({ id, url: null })) }; await json(route, savedDraft, 201); return true }
+    if (url.pathname === '/drafts/draft1/publish' && method === 'POST') { const body = route.request().postDataJSON(); expect(body.client_post_id).toBeTruthy(); expect(body.version).toBe(savedDraft.version); created = true; await json(route, { ...post, body: savedDraft.body, photos: savedDraft.photos, is_mine: true }, 201); return true }
     return false
   })
   await signInWithMockSession(page)

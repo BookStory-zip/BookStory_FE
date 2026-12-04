@@ -18,6 +18,9 @@ export type CursorPage<T> = { items: T[]; next_cursor: string | null }
 export type PostContent = { body: string | null; tags: string[]; visibility: FeedVisibility; photo_ids: string[] }
 export type PostCreate = PostContent & { client_post_id: string }
 export type PostUpdate = Partial<PostContent> & { version: number }
+export type FeedDraft = Pick<FeedPost, 'id' | 'body' | 'tags' | 'visibility' | 'photos' | 'version' | 'created_at' | 'updated_at'>
+export type DraftCreate = Partial<PostContent> & { client_draft_id: string }
+export type DraftPublish = PostUpdate & { client_post_id: string }
 export type CommentCreate = { client_comment_id: string; body: string; parent_id?: string | null }
 
 const object = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -36,13 +39,16 @@ function photoUrl(value: unknown): value is string | null {
 }
 function isPhoto(v: unknown): v is FeedPhoto { return object(v) && nonblank(v.id) && photoUrl(v.url) }
 function isAuthor(v: unknown): v is FeedAuthor { return object(v) && nonblank(v.public_id) && nonblank(v.nickname) }
-function isPost(v: unknown): v is FeedPost {
-  return object(v) && nonblank(v.id) && isAuthor(v.author) && nullableText(v.body) &&
+function isDraft(v: unknown): v is FeedDraft {
+  return object(v) && nonblank(v.id) && nullableText(v.body) &&
     Array.isArray(v.tags) && v.tags.length <= 10 && v.tags.every(tag => nonblank(tag) && [...tag].length <= 30) &&
     visibility(v.visibility) && Array.isArray(v.photos) && v.photos.length <= 5 && v.photos.every(isPhoto) &&
     new Set(v.photos.map(photo => photo.id)).size === v.photos.length &&
-    count(v.like_count) && typeof v.liked_by_me === 'boolean' && count(v.comment_count) &&
-    typeof v.is_mine === 'boolean' && count(v.version) && v.version > 0 && time(v.created_at) && time(v.updated_at)
+    count(v.version) && v.version > 0 && time(v.created_at) && time(v.updated_at)
+}
+function isPost(v: unknown): v is FeedPost {
+  return object(v) && isAuthor(v.author) && count(v.like_count) && typeof v.liked_by_me === 'boolean' &&
+    count(v.comment_count) && typeof v.is_mine === 'boolean' && isDraft(v)
 }
 function isComment(v: unknown): v is FeedComment {
   return object(v) && nonblank(v.id) && (v.parent_id === null || nonblank(v.parent_id)) &&
@@ -153,10 +159,49 @@ export async function updateFeedBio(token: string, bio: string | null): Promise<
 // 기존 글 조회는 호환성을 유지하되, 새 작성·사진 수정에서는 합의한 사진 필수를 적용한다.
 export function validatePost(body: string, photoIds: string[]): string | null {
   if (!photoIds.length) return '사진을 한 장 이상 선택해주세요.'
+  return validateDraft(body, photoIds)
+}
+export function validateDraft(body: string, photoIds: string[]): string | null {
   if (photoIds.length > 5) return '사진은 최대 5장까지 올릴 수 있어요.'
   if (new Set(photoIds).size !== photoIds.length) return '같은 사진을 중복으로 선택할 수 없어요.'
   if ([...body].length > 2000) return '본문은 2000자까지 작성할 수 있어요.'
   return null
+}
+
+const draftPath = (id: string) => `/drafts/${encodeURIComponent(id)}`
+function readDraft(value: unknown, id: string): FeedDraft {
+  const draft = read(value, isDraft)
+  if (draft.id !== id) throw new ApiResponseError('피드 응답의 임시글이 일치하지 않습니다.')
+  return draft
+}
+export async function getDrafts(token: string): Promise<{ items: FeedDraft[] }> {
+  const data = await apiRequest('/drafts', token)
+  if (!object(data) || !Array.isArray(data.items) || !data.items.every(isDraft) || new Set(data.items.map(item => item.id)).size !== data.items.length) throw new ApiResponseError('임시글 목록 형식이 올바르지 않습니다.')
+  return { items: data.items }
+}
+export async function getDraft(token: string, id: string): Promise<FeedDraft> {
+  return readDraft(await apiRequest(draftPath(id), token), id)
+}
+export async function createDraft(token: string, input: DraftCreate): Promise<FeedDraft> {
+  return read(await apiRequest('/drafts', token, { method: 'POST', body: input }), isDraft)
+}
+export async function updateDraft(token: string, id: string, patch: PostUpdate): Promise<FeedDraft> {
+  return readDraft(await apiRequest(draftPath(id), token, { method: 'PATCH', body: patch }), id)
+}
+export async function deleteDraft(token: string, id: string): Promise<void> {
+  await apiRequest(draftPath(id), token, { method: 'DELETE' })
+}
+export async function publishDraft(token: string, id: string, input: DraftPublish): Promise<FeedPost> {
+  return read(await apiRequest(`${draftPath(id)}/publish`, token, { method: 'POST', body: input }), isPost)
+}
+
+export function contentChanges(post: FeedDraft, content: PostContent): PostUpdate {
+  const patch: PostUpdate = { version: post.version }
+  if (post.body !== content.body) patch.body = content.body
+  if (JSON.stringify(post.tags) !== JSON.stringify(content.tags)) patch.tags = content.tags
+  if (post.visibility !== content.visibility) patch.visibility = content.visibility
+  if (JSON.stringify(post.photos.map(photo => photo.id)) !== JSON.stringify(content.photo_ids)) patch.photo_ids = content.photo_ids
+  return patch
 }
 
 export function normalizePostTags(value: string): string[] {
