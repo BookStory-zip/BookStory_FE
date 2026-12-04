@@ -1,14 +1,14 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react'
-import { croppedPhoto, drawPhoto, drawStrokes, editCrop, rotateCrop, rotateStrokes, FULL_CROP } from './lib/photo'
+import { croppedPhoto, drawPhoto, drawStrokes, editCrop, editRatioCrop, rotateCrop, rotateStrokes, FULL_CROP, fitCrop } from './lib/photo'
 import type { Crop, CropAction, Point, Stroke } from './lib/photo'
 
-type Props = { file: File; onConfirm: (file: File) => void; onCancel: () => void }
+type Props = { file: File; onConfirm: (file: File) => void; onCancel: () => void; aspectRatio?: number }
 type Drag = { crop: Crop; start: Point; action: CropAction | 'ink'; pointerId: number; changed: boolean }
 type Edit = { crop: Crop; turns: number; strokes: Stroke[] }
 const corners = [['nw', '왼쪽 위'], ['ne', '오른쪽 위'], ['sw', '왼쪽 아래'], ['se', '오른쪽 아래']] as const
 
-export default function NotePhotoEditor({ file, onConfirm, onCancel }: Props) {
+export default function NotePhotoEditor({ file, onConfirm, onCancel, aspectRatio }: Props) {
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -56,6 +56,7 @@ export default function NotePhotoEditor({ file, onConfirm, onCancel }: Props) {
         drawPhoto(canvas.current, photo, 0)
         image.current = photo
         setRatio(canvas.current.width / canvas.current.height)
+        if (aspectRatio) setCrop(fitCrop(FULL_CROP, canvas.current.width / canvas.current.height, aspectRatio))
         setReady(true)
       } catch (failure) { setError((failure as Error).message) }
     }
@@ -69,7 +70,7 @@ export default function NotePhotoEditor({ file, onConfirm, onCancel }: Props) {
       image.current = null
       URL.revokeObjectURL(url)
     }
-  }, [file])
+  }, [file, aspectRatio])
 
   function rotate() {
     if (!image.current || !canvas.current || busy.current) return
@@ -78,7 +79,7 @@ export default function NotePhotoEditor({ file, onConfirm, onCancel }: Props) {
     drawPhoto(canvas.current, image.current, next)
     setTurns(next)
     setRatio(canvas.current.width / canvas.current.height)
-    setCrop(rotateCrop(crop))
+    setCrop(aspectRatio ? fitCrop(FULL_CROP, canvas.current.width / canvas.current.height, aspectRatio) : rotateCrop(crop))
     setStrokes(rotateStrokes(strokes))
   }
 
@@ -125,7 +126,7 @@ export default function NotePhotoEditor({ file, onConfirm, onCancel }: Props) {
       current.changed = true
       remember()
     }
-    setCrop(editCrop(current.crop, current.start, end, current.action))
+    setCrop(aspectRatio ? editRatioCrop(current.crop, current.start, end, current.action, ratio, aspectRatio) : editCrop(current.crop, current.start, end, current.action))
   }
 
   function finish(event: PointerEvent<HTMLDivElement>) {
@@ -140,7 +141,8 @@ export default function NotePhotoEditor({ file, onConfirm, onCancel }: Props) {
     event.preventDefault()
     remember()
     const end = { x: event.key === 'ArrowLeft' ? -.01 : event.key === 'ArrowRight' ? .01 : 0, y: event.key === 'ArrowUp' ? -.01 : event.key === 'ArrowDown' ? .01 : 0 }
-    setCrop(editCrop(crop, { x: 0, y: 0 }, end, event.shiftKey ? 'se' : 'move'))
+    const action = event.shiftKey ? 'se' : 'move'
+    setCrop(aspectRatio ? editRatioCrop(crop, { x: 0, y: 0 }, end, action, ratio, aspectRatio) : editCrop(crop, { x: 0, y: 0 }, end, action))
   }
 
   async function confirm() {
@@ -177,7 +179,7 @@ export default function NotePhotoEditor({ file, onConfirm, onCancel }: Props) {
     <span id={`${id}-keyboard`} className="visually-hidden">방향키로 이동하고 Shift와 방향키로 크기를 조절합니다.</span>
     {tool === 'crop' ? <div className="photo-editor-tools">
       <button type="button" className="secondary" disabled={!ready || saving} onClick={rotate}>90도 회전</button>
-      <button type="button" className="secondary" disabled={!ready || saving} onClick={() => { remember(); setCrop(FULL_CROP) }}>전체 선택</button>
+      <button type="button" className="secondary" disabled={!ready || saving} onClick={() => { remember(); setCrop(aspectRatio ? fitCrop(FULL_CROP, ratio, aspectRatio) : FULL_CROP) }}>{aspectRatio ? '선택 영역 초기화' : '전체 선택'}</button>
     </div> : <div className="photo-editor-brush">
       <div role="group" aria-label="펜 색상">{[['#222222', '검정'], ['#e02a36', '빨강'], ['#1968d1', '파랑'], ['#ffdf00', '노랑']].map(([value, label]) => <button type="button" key={value} className="photo-ink-color" aria-label={label} aria-pressed={color === value} disabled={saving} style={{ '--ink-color': value } as CSSProperties} onClick={() => setColor(value)} />)}</div>
       <label>선 굵기<input type="range" min="2" max="60" value={width} disabled={saving} onChange={(event) => setWidth(Number(event.target.value))} /></label>

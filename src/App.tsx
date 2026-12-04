@@ -18,6 +18,7 @@ const BookCatalog = lazy(() => import('./BookCatalog'))
 const PasswordReset = lazy(() => import('./PasswordReset'))
 const ReadingRecords = lazy(() => import('./ReadingRecords'))
 const AccountSettings = lazy(() => import('./AccountSettings'))
+const FeedPage = lazy(() => import('./FeedPage'))
 
 function PageLoading() {
   return (
@@ -278,6 +279,7 @@ function AuthScreen() {
           <nav className="app-nav" aria-label="주요 메뉴">
             <NavLink to="/" end>서재</NavLink>
             <NavLink to="/search">책 찾기</NavLink>
+            <NavLink to="/feed">피드</NavLink>
             <NavLink to="/records">기록</NavLink>
             <NavLink to="/settings">계정</NavLink>
           </nav>
@@ -300,6 +302,7 @@ function AuthScreen() {
               <Route path="catalog/:isbn13" element={<BookCatalog userId={userId} />} />
               <Route path="books/:userBookId" element={<BookDetail userId={userId} />} />
               <Route path="records" element={<ReadingRecords />} />
+              <Route path="feed/*" element={<FeedPage />} />
               <Route path="timer" element={<p className="result-note">타이머는 오른쪽 아래 버튼으로 사용할 수 있어요.</p>} />
               <Route path="settings" element={<AccountSettings onDeleted={() => {
                 clearTimer(userId)

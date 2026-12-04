@@ -318,7 +318,7 @@ main.app {
     z-index: 10;
     inset: auto 0 0;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     gap: 0;
     width: 100%;
     margin: 0;
@@ -2297,4 +2297,38 @@ button.more {
   button:active:not(:disabled) {
     transform: none;
   }
+}
+/* 피드는 기존 서재의 색과 글꼴을 유지하고 사진에 시선을 모은다. */
+.feed-page { max-width: 620px; margin-inline: auto; }
+.feed-top, .feed-card header, .feed-actions { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.feed-top { padding-block: 1rem; }
+.feed-top button { width: auto; margin: 0; }
+.feed-editor h1 { margin: 0; font-size: clamp(1.3rem, 4vw, 1.8rem); }
+.feed-editor form { margin-top: 1rem; }
+.feed-edit-photos > div > div { display: flex; gap: .4rem; }
+.feed-edit-photos button { width: auto; margin-block: .4rem; }
+.feed-card { margin-block: 1.5rem; border: 1px solid var(--color-rule); background: var(--color-surface); border-radius: 12px; overflow: hidden; }
+.feed-card header { padding: 1rem; }
+.feed-card header span, .feed-card time { color: var(--color-muted); font-size: .8rem; }
+.feed-photos { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; }
+.feed-slide { flex: 0 0 100%; min-width: 0; position: relative; scroll-snap-align: start; }
+.feed-photo { position: relative; aspect-ratio: 4 / 5; display: grid; place-items: center; background: #101913; }
+.feed-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.feed-photo-index { position: absolute; top: .75rem; right: .75rem; padding: .15rem .5rem; border-radius: 1rem; background: #000a; color: #fff; font-size: .75rem; }
+.feed-card-content { padding: 1rem; }
+.feed-actions { justify-content: flex-start; font-size: .875rem; }
+.feed-actions button { width: auto; margin: 0; padding: .5rem .75rem; }
+.feed-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.feed-body-collapsed { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.feed-tags { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: .75rem; }
+.feed-comment { padding: 1rem 0; border-bottom: 1px solid var(--color-rule); }
+.feed-replies { padding-left: 1rem; border-left: 2px solid var(--color-rule); }
+.feed-edit-photos { display: flex; gap: .75rem; overflow-x: auto; }
+.feed-edit-photos > div { flex: 0 0 140px; }
+.feed-edit-photos img { width: 140px; aspect-ratio: 4 / 5; object-fit: contain; }
+.feed-edit-photos button { font-size: .75rem; padding: .4rem; }
+.feed-editor fieldset { min-width: 0; }
+@media (max-width: 640px) {
+  body:has(.feed-editor) .app-header .app-nav { display: none; }
+  .feed-page > h1, .feed-top { padding-inline: .25rem; }
 }
