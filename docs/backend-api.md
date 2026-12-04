@@ -358,3 +358,16 @@ BE가 제시한 204 응답과 `invalid_position` 코드를 포함해 아래 계�
 - 같은 사용자의 이동·등록은 순서대로 처리합니다. 기준 항목의 위치는 실제 처리 시점 기준이며 나중에 처리된 이동 결과가 남습니다. 다른 계정의 순서는 바뀌지 않습니다.
 - FE는 불러온 책 사이에서 마우스·터치 손잡이 드래그와 앞/뒤 버튼(키보드 가능) 이동을 지원합니다. 드래그 중 화면 가장자리에 닿으면 자동 스크롤하고, Escape는 손잡이 포커스와 관계없이 드래그를 취소합니다. 이동마다 저장하며 성공 후 offset 0부터 불러온 개수(최대 100개)를 한 번에 다시 조회합니다. 저장·재조회 중 이동·더 보기를 잠그고 결과 불명확 시 쓰기를 자동 반복하지 않습니다. 재조회 실패 시 기존 목록을 유지하고 "최신 순서 다시 확인" 성공 전 추가 이동을 막습니다. 이동 후 해당 손잡이, 다시 불러온 범위 밖이면 편집 버튼, 재조회 실패 시 재확인 버튼으로 포커스를 복구합니다.
 - 반영 순서는 FE 검증 → BE PR·develop·main 반영 → 운영 DB migration `57f75310c7d5` → BE 운영 배포 → FE 운영 배포입니다. 검증 DB의 migration 적용은 BE 전달 사항이며 운영 DB 적용 완료로 해석하지 않습니다.
+
+## 피드 1A 연동 착수 (2026-12-04)
+
+사용자 전달 계약과 로컬 BE `app/main.py`, `schemas.py`, `models.py`를 기준으로 `src/lib/feed.ts`와 피드 화면을 연결했다. 실제 요청 경로·필드는 mock 브라우저로 검증했고 운영 응답 확인은 아직 하지 않았다. 기존 공개 후기 API·개인 노트 공개 범위는 변경하지 않는다.
+
+- 목록: `/feed`, `/tags/{tag}/posts`, `/users/{public_id}/posts`, 댓글·답글·팔로워·팔로잉 모두 `{items,next_cursor}`. 기본 20건, 다음 조회는 응답 커서를 그대로 보낸다. 페이지 길이로 마지막 페이지를 추정하지 않는다.
+- 사진: `POST /feed/photos` multipart `photo`, `client_photo_id`. 노트 사진 복사는 `POST /feed/photos/from-note` JSON `note_id`, `client_photo_id`. 신규 201·재시도 200. 응답 `{id,url}`에서 url은 null일 수 있다. 미사용 사진은 24시간 이후 정리될 수 있으므로 UI는 성공 확정 전 원본을 보존해야 한다.
+- 게시물: `POST /posts`에 `client_post_id,body,tags,visibility,photo_ids`. `PATCH /posts/{id}`는 version 필수, 생략 필드는 유지하고 body만 null 허용. 생성·수정 응답을 해석할 수 없으면 성공으로 표시하지 않는다. 409 `post_conflict`, 422 `invalid_photo`는 입력을 보존해 재확인해야 한다.
+- 좋아요·팔로우는 PUT/DELETE 204. 게시물·댓글 삭제도 204. 댓글 작성은 `client_comment_id,body,parent_id?`, 응답 `parent_id`는 최상위 댓글 ID다. 삭제된 부모 댓글의 author·body는 null이다.
+- 프로필: `/users/{public_id}`에는 bio, post_count, follower_count, following_count, is_following, is_me가 있다. 로그인 ID를 공개 경로로 사용하지 않는다.
+- 내 프로필은 기존 `GET /me/profile`의 `public_id,nickname,bio`를 사용한다. 첫 활동 전 public_id는 null이며, 소개 수정은 기존 `PATCH /me/profile`에 bio만 보낸다. 닉네임 수정은 계정 화면을 재사용한다.
+- 노트 가져오기: 책별 기존 노트 목록에서 ID를 찾아 문장·생각을 채운다. 원래 노트와 공개 후기는 변경하지 않는다. 사진 복사는 사용자가 게시를 확정할 때 수행한다. 사진 최소 1장은 FE 새 작성·수정에 적용하며, 기존 텍스트 게시물의 조회는 허용한다.
+- BE 전달 필요: 사진 최소 1장 필수(현재 BE는 본문만 있는 글 허용), 사진별 책 태그 위치 저장, 전체/팔로잉 UI에 대응할 조회 방식. 계약 없는 1B·1C API는 구현하지 않는다. 최종 상세 계약은 BE 문서 확정 후 대조한다.

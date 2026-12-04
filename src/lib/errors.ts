@@ -32,6 +32,16 @@ export const NICKNAME_RULE = '닉네임은 2~20자의 한글·영문·숫자와 
 
 // BE가 409·422에 붙이는 원인 코드별 안내. 영어 detail은 보여 주지 않는다.
 const CODE_MESSAGES: Record<string, string> = {
+  blank_post: '사진이나 본문을 입력해주세요.',
+  too_many_photos: '사진은 최대 5장까지 올릴 수 있어요.',
+  invalid_photo: '사용할 수 없는 사진이 있어요. 사진을 다시 선택해주세요.',
+  too_many_tags: '태그는 최대 10개까지 입력해주세요.',
+  invalid_tag: '태그는 30자 이하의 글자·숫자·밑줄만 입력해주세요.',
+  cannot_follow_self: '본인은 팔로우할 수 없어요.',
+  invalid_parent: '답글을 남길 댓글을 확인해주세요.',
+  invalid_cursor: '목록을 다시 불러온 뒤 이어서 확인해주세요.',
+  photo_in_use: '이미 다른 게시물에 사용한 사진이에요. 다시 선택해주세요.',
+  post_conflict: '다른 기기에서 수정했어요. 최신 게시물을 확인해주세요.',
   invalid_transition: '지금 상태에서는 이 상태로 바꿀 수 없습니다. 최신 상태를 확인해주세요.',
   // 상태 날짜와 달력·통계 조회 범위가 같은 코드를 쓴다.
   date_order: '날짜 순서가 올바르지 않습니다. 날짜를 확인해주세요.',
