@@ -369,5 +369,19 @@ BE가 제시한 204 응답과 `invalid_position` 코드를 포함해 아래 계�
 - 좋아요·팔로우는 PUT/DELETE 204. 게시물·댓글 삭제도 204. 댓글 작성은 `client_comment_id,body,parent_id?`, 응답 `parent_id`는 최상위 댓글 ID다. 삭제된 부모 댓글의 author·body는 null이다.
 - 프로필: `/users/{public_id}`에는 bio, post_count, follower_count, following_count, is_following, is_me가 있다. 로그인 ID를 공개 경로로 사용하지 않는다.
 - 내 프로필은 기존 `GET /me/profile`의 `public_id,nickname,bio`를 사용한다. 첫 활동 전 public_id는 null이며, 소개 수정은 기존 `PATCH /me/profile`에 bio만 보낸다. 닉네임 수정은 계정 화면을 재사용한다.
-- 노트 가져오기: 책별 기존 노트 목록에서 ID를 찾아 문장·생각을 채운다. 원래 노트와 공개 후기는 변경하지 않는다. 사진 복사는 사용자가 게시를 확정할 때 수행한다. 사진 최소 1장은 FE 새 작성·수정에 적용하며, 기존 텍스트 게시물의 조회는 허용한다.
-- BE 전달 필요: 사진 최소 1장 필수(현재 BE는 본문만 있는 글 허용), 사진별 책 태그 위치 저장, 전체/팔로잉 UI에 대응할 조회 방식. 계약 없는 1B·1C API는 구현하지 않는다. 최종 상세 계약은 BE 문서 확정 후 대조한다.
+- 노트 가져오기: 책별 기존 노트 목록에서 ID를 찾아 문장·생각을 채운다. 원래 노트와 공개 후기는 변경하지 않는다. 1B부터 사진 복사는 계정 임시글을 저장할 때 수행한다. 사진 최소 1장은 게시·수정에 적용하며, 기존 텍스트 게시물의 조회는 허용한다.
+- BE 1A 최종 문서(PR #56 develop 병합)를 확인했다. 사진 필수 오류는 422 `photo_required`이며 `blank_post`는 제거한다. 피드 운영 배포는 1A~1C 완료 후다. 사진별 책 태그와 전체/팔로잉 조회 방식은 별도 확정이 필요하다.
+
+## 피드 1B — 계정 임시글 (2026-12-04 전달 계약)
+
+사용자에게 전달받은 BE 계약을 기준으로 구현하고, 작업 중 추가된 로컬 BE `main.py`·`schemas.py`·`drafts.py`의 경로·응답·version·게시 재시도 규칙과 대조했다. 운영 연동은 미확인이며 검증은 실제 운영 쓰기가 아닌 mock API로 진행한다.
+
+- `POST /drafts`: `client_draft_id`와 선택 `body,tags,visibility,photo_ids`. 신규 201, 동일 UUID 재시도는 처음 임시글 200. 빈 임시글도 허용한다.
+- `GET /drafts`: 페이지 없는 `{items:[...]}`, 최근 수정순·계정당 최대 20개. `GET /drafts/{id}`는 본인 상세다. 응답은 `id,body,tags,visibility,photos[{id,url}],version,created_at,updated_at`.
+- `PATCH /drafts/{id}`: version 필수, 바뀐 필드만 보낸다. 409 `draft_conflict`에는 편집 내용을 보존하고 GET으로 최신 버전을 확인한다. 결과 불명 PATCH도 GET 확인 전 재전송하지 않는다.
+- `POST /drafts/{id}/publish`: version·client_post_id 필수, 선택 필드로 최종 내용을 덮어쓸 수 있다. 성공하면 게시물 생성·사진 이전·임시글 삭제가 한 트랜잭션이며 신규 201·동일 게시 UUID 재시도 200이다. 임시글이 지워진 뒤에도 동일 게시 UUID로 확인하므로 게시 결과 불명 시 GET 404를 실패로 단정하지 않는다.
+- `DELETE /drafts/{id}`: 204. 삭제 결과 불명은 목록/상세 GET으로 확인한다. 마지막 수정 후 90일 정리·탈퇴에도 사진이 함께 삭제된다.
+- 연결된 사진은 미사용 사진 24시간 정리에서 제외된다. 사진 제거 PATCH·임시글 삭제가 성공하면 파일도 지운다. 다른 임시글이나 게시물에 연결된 사진은 409 `photo_in_use`. FE가 사진 삭제 API를 별도로 호출하지 않는다.
+- 자동저장: 입력 중단 후 3초, 연속 입력 중에는 최대 10초 간격. 동시에 한 요청만 보내며 저장 중 추가 입력은 응답 version으로 이어서 저장한다. 429·충돌·결과 불명은 자동저장을 멈추고 수동 확인 전까지 입력을 보존한다. 생성/수정/삭제 합산 사용자당 분당 60회, 게시는 기존 게시 분당 10회와 합산한다.
+- 409 `draft_limit_exceeded`: 계정당 20개 초과. 사진 0장으로 게시/수정하면 422 `photo_required`, 5장 초과는 `too_many_photos`. 임시글 저장에는 사진 필수가 아니다.
+- 태그 추천은 BE 운영 비활성에 맞춰 버튼을 비활성화하고 요청하지 않는다. 활성 계약은 `POST /posts/tag-suggestions {body?,tags?}` → `{tags:[...]}`, 최대 5개·사용자당 분당 30회·FE 3초 제한·실패/초과/빈 목록이면 사용자가 누른 게시 흐름에서 추천을 건너뛴다. 현재 활성화 분기는 구현하지 않으며, 서버 활성화와 FE 전환 방식을 확인한 뒤 연결한다. 비활성 응답은 503 `tag_suggestions_disabled`다.
