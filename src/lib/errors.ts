@@ -33,6 +33,10 @@ export const NICKNAME_RULE = '닉네임은 2~20자의 한글·영문·숫자와 
 // BE가 409·422에 붙이는 원인 코드별 안내. 영어 detail은 보여 주지 않는다.
 const CODE_MESSAGES: Record<string, string> = {
   photo_required: '사진을 한 장 이상 선택해주세요.',
+  too_many_book_tags: '사진 한 장에는 책을 최대 10권까지 태그할 수 있어요.',
+  too_many_books: '한 글에는 서로 다른 책을 최대 30권까지 태그할 수 있어요.',
+  invalid_book_tag: '사진의 책 태그와 위치를 확인해주세요.',
+  book_not_registered: '등록되지 않은 책이 있어요. 입력은 유지했으며 다시 저장하면 책을 재등록합니다.',
   draft_conflict: '다른 기기에서 임시글을 수정했어요. 최신 내용을 확인해주세요.',
   draft_limit_exceeded: '임시글은 20개까지 보관할 수 있어요. 기존 임시글을 정리해주세요.',
   too_many_photos: '사진은 최대 5장까지 올릴 수 있어요.',

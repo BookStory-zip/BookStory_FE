@@ -8,7 +8,7 @@ import { ApiError, getReadingNotes } from './lib/api'
 import { withAccessToken } from './lib/auth'
 import { commonErrorMessage, isUnclearWrite } from './lib/errors'
 import { notePhotoError } from './lib/notes'
-import { contentChanges, copyNotePhoto, createDraft, deleteDraft, getDraft, normalizePostTags, publishDraft, updateDraft, uploadFeedPhoto, validateDraft, validatePost } from './lib/feed'
+import { contentChanges, copyNotePhoto, createDraft, deleteDraft, getDraft, normalizePostTags, photoBookTags, publishDraft, registerTaggedBooks, updateDraft, uploadFeedPhoto, validateDraft, validatePost } from './lib/feed'
 import type { FeedDraft, PostContent } from './lib/feed'
 
 type Phase = 'idle' | 'saving' | 'error' | 'invalid' | 'unclear' | 'conflict' | 'missing' | 'deleting'
@@ -53,6 +53,8 @@ export default function DraftEditor() {
   const clientDraftId = useRef(crypto.randomUUID())
   const pending = useRef<Attempt | null>(null)
   const pendingPublish = useRef<{ id: string; version: number; client_post_id: string } | null>(null)
+  const clientPostId = useRef(crypto.randomUUID())
+  const needsBookRegistration = useRef(false)
   const { blocked, block } = useFeedCooldown()
 
   const confirmSaved = useCallback((draft: FeedDraft, attempt: Attempt) => {
@@ -74,6 +76,7 @@ export default function DraftEditor() {
     if (invalid) { setError(invalid); setPhase('invalid'); return null }
     writing.current = true; setPhase('saving'); setError('')
     let uploading = false
+    let registering = false
     let checking = Boolean(pending.current?.base)
     try {
       let attempt = pending.current
@@ -101,8 +104,14 @@ export default function DraftEditor() {
           current.current = { ...current.current, photos: current.current.photos.map(item => item.key === photo.key ? { ...item, id: uploaded.id } : item) }
           setValue(current.current)
         }
-        attempt = { base, revision: snapshotRevision, content: { body: snapshot.body.trim() || null, tags: normalizePostTags(snapshot.tags), visibility: snapshot.visibility, photo_ids: photos.map(photo => photo.id!) } }
+        attempt = { base, revision: snapshotRevision, content: { body: snapshot.body.trim() || null, tags: normalizePostTags(snapshot.tags), visibility: snapshot.visibility, photo_ids: photos.map(photo => photo.id!), book_tags: photoBookTags(photos) } }
         pending.current = attempt
+      }
+      if (needsBookRegistration.current) {
+        registering = true
+        await withAccessToken(token => registerTaggedBooks(token, attempt!.content.book_tags ?? []))
+        registering = false; needsBookRegistration.current = false
+        if (!active.current) return null
       }
       const patch = attempt.base ? contentChanges(attempt.base, attempt.content) : null
       const result = patch && Object.keys(patch).length === 1 ? attempt.base! : await withAccessToken(token => attempt!.base
@@ -114,7 +123,10 @@ export default function DraftEditor() {
     } catch (failure) {
       if (!active.current) return null
       block(failure)
-      if (checking && !(failure instanceof ApiError && failure.status === 404)) {
+      if (registering || failure instanceof ApiError && failure.code === 'book_not_registered') {
+        needsBookRegistration.current = true; pending.current = null; setPhase('error')
+        setError(commonErrorMessage(failure, '책을 다시 등록하지 못했어요. 입력은 유지했으며 다음 저장 때 재등록합니다.'))
+      } else if (checking && !(failure instanceof ApiError && failure.status === 404)) {
         setPhase('unclear'); setError(commonErrorMessage(failure, '저장 여부를 확인하지 못했어요. 변경을 다시 보내지 않았고 입력은 보존했어요.'))
       } else if (failure instanceof ApiError && failure.code === 'draft_conflict' && pending.current?.base) {
         try {
@@ -211,7 +223,7 @@ export default function DraftEditor() {
       if (!pendingPublish.current) {
         const draft = await save()
         if (!draft || !active.current) return
-        pendingPublish.current = { id: draft.id, version: draft.version, client_post_id: crypto.randomUUID() }
+        pendingPublish.current = { id: draft.id, version: draft.version, client_post_id: clientPostId.current }
       }
       const request = pendingPublish.current
       const post = await withAccessToken(token => publishDraft(token, request.id, { version: request.version, client_post_id: request.client_post_id }))
@@ -225,6 +237,7 @@ export default function DraftEditor() {
       }
       else {
         pendingPublish.current = null; setPublishUnknown(false); setPhase('error')
+        if (failure instanceof ApiError && failure.code === 'book_not_registered') needsBookRegistration.current = true
         if (failure instanceof ApiError && failure.status === 404) {
           setPhase('missing'); setError('이 임시글은 삭제됐거나 만료됐어요. 입력을 새 임시글로 보관할 수 있어요.'); return
         }
@@ -285,7 +298,7 @@ export default function DraftEditor() {
     {!ready && error && <button onClick={() => navigate(0)}>다시 불러오기</button>}
     <p role="status">{publishUnknown ? '게시 결과 확인이 필요해요.' : phase === 'saving' ? '임시글 저장 중…' : savedDraft && !dirty && phase === 'idle' ? '임시저장됨' : phase !== 'idle' && phase !== 'invalid' ? '자동저장을 멈췄어요. 내용을 확인한 뒤 다시 저장해주세요.' : dirty ? '저장하지 않은 변경사항이 있어요.' : '작성 중'}</p>
     <form onSubmit={event => { event.preventDefault(); void publish() }}>
-      <FeedFields value={value} disabled={locked} onChange={change} onError={setError} onEditingChange={setPhotoEditing} />
+      <FeedFields value={value} disabled={locked} canEditBooks={phase !== 'saving'} onChange={change} onError={setError} onEditingChange={setPhotoEditing} />
       <button type="button" className="secondary" disabled>태그 추천 · 준비 중</button>
       {error && <p role="alert">{error}</p>}
       {blocked && <p className="result-note">대기 후 버튼을 눌러 다시 시도해주세요. 자동으로 요청하지 않습니다.</p>}

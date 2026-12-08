@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import DraftEditor from './DraftEditor'
 import { StrictMode } from 'react'
 import { ApiError } from './lib/api'
-const mocks = vi.hoisted(() => ({ createDraft: vi.fn(), updateDraft: vi.fn(), getDraft: vi.fn(), publishDraft: vi.fn(), deleteDraft: vi.fn(), uploadFeedPhoto: vi.fn(), getReadingNotes: vi.fn(), copyNotePhoto: vi.fn() }))
+const mocks = vi.hoisted(() => ({ createDraft: vi.fn(), updateDraft: vi.fn(), getDraft: vi.fn(), publishDraft: vi.fn(), deleteDraft: vi.fn(), uploadFeedPhoto: vi.fn(), getReadingNotes: vi.fn(), copyNotePhoto: vi.fn(), registerTaggedBooks: vi.fn() }))
 vi.mock('./lib/supabase', () => ({ supabase: { auth: {} } }))
 vi.mock('./lib/auth', async original => ({ ...await original<typeof import('./lib/auth')>(), withAccessToken: (request: (token: string) => Promise<unknown>) => request('token') }))
 vi.mock('./lib/feed', async original => ({ ...await original<typeof import('./lib/feed')>(), ...mocks }))
@@ -24,6 +24,38 @@ beforeEach(() => {
   mocks.publishDraft.mockResolvedValue({ id: 'post1' })
 })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
+
+test('임시글의 책 태그를 복원하고 좌표 변경을 자동저장하며 게시 때 그대로 이전한다', async () => {
+  const tagged = { ...draft, photos: [{ id: 'p', url: null, books: [{ isbn13: '9788936434120', title: '소년이 온다', x: .5, y: .5 }] }] }
+  mocks.getDraft.mockResolvedValue(tagged)
+  mocks.updateDraft.mockResolvedValue({ ...tagged, version: 2, photos: [{ ...tagged.photos[0], books: [{ ...tagged.photos[0].books[0], y: .9 }] }] })
+  mount(true); await screen.findByText('임시저장됨')
+  vi.useFakeTimers()
+  fireEvent.click(screen.getByRole('button', { name: '1번 사진 책 태그 편집' }))
+  fireEvent.change(screen.getByLabelText('세로 위치'), { target: { value: '90' } })
+  await tick(4000); expect(mocks.updateDraft).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: '태그 편집 완료' }))
+  await tick(3000)
+  expect(mocks.updateDraft.mock.calls[0][2]).toEqual({ version: 1, book_tags: [{ photo_id: 'p', isbn13: '9788936434120', x: .5, y: .9 }] })
+  vi.useRealTimers()
+  fireEvent.click(screen.getByRole('button', { name: '게시' }))
+  await screen.findByText('게시물 상세')
+  expect(mocks.publishDraft.mock.calls[0][2]).toMatchObject({ version: 2 })
+})
+
+test('공통 책이 정리되면 자동저장을 멈추고 다음 수동 저장에서만 재등록한다', async () => {
+  const tagged = { ...draft, photos: [{ id: 'p', url: null, books: [{ isbn13: '9788936434120', title: '소년이 온다', x: .5, y: .5 }] }] }
+  mocks.getDraft.mockResolvedValue(tagged)
+  mocks.updateDraft.mockRejectedValueOnce(new ApiError(422, 'missing', 'book_not_registered')).mockResolvedValueOnce({ ...tagged, body: '내 글', version: 2 })
+  mount(true); await screen.findByText('임시저장됨')
+  fireEvent.change(screen.getByLabelText('본문'), { target: { value: '내 글' } })
+  fireEvent.click(screen.getByRole('button', { name: '임시저장' }))
+  await screen.findByRole('alert')
+  expect(mocks.registerTaggedBooks).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: '임시저장' }))
+  await screen.findByText('임시저장됨')
+  expect(mocks.registerTaggedBooks).toHaveBeenCalledWith('token', [{ photo_id: 'p', isbn13: '9788936434120', x: .5, y: .5 }])
+})
 test('StrictMode의 늦은 첫 조회가 두 번째 조회 후 작성한 내용을 덮지 않는다', async () => {
   let finish!: (value: unknown) => void
   mocks.getDraft.mockImplementationOnce(() => new Promise(resolve => { finish = resolve })).mockResolvedValueOnce({ ...draft, body: '최신 본문', version: 2 })
