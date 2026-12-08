@@ -1,6 +1,10 @@
 import { apiRequest, ApiResponseError } from './api'
 
-export type FeedPhoto = { id: string; url: string | null }
+export type FeedBookTag = { isbn13: string; title: string; x: number; y: number }
+// 1A/1B 서버와 업로드 응답에는 books가 없다. 1C 조회부터 배열로 제공된다.
+export type FeedPhoto = { id: string; url: string | null; books?: FeedBookTag[] }
+export type BookTagInput = Omit<FeedBookTag, 'title'> & { photo_id: string }
+export type RegisteredFeedBook = { isbn13: string; title: string; authors: string[]; thumbnail_url: string | null }
 export type FeedAuthor = { public_id: string; nickname: string }
 export type FeedVisibility = 'public' | 'followers'
 export type FeedPost = {
@@ -15,7 +19,7 @@ export type FeedComment = {
 export type FeedUser = FeedAuthor & { bio: string | null; is_following: boolean; is_me: boolean }
 export type FeedProfile = FeedUser & { post_count: number; follower_count: number; following_count: number }
 export type CursorPage<T> = { items: T[]; next_cursor: string | null }
-export type PostContent = { body: string | null; tags: string[]; visibility: FeedVisibility; photo_ids: string[] }
+export type PostContent = { body: string | null; tags: string[]; visibility: FeedVisibility; photo_ids: string[]; book_tags?: BookTagInput[] }
 export type PostCreate = PostContent & { client_post_id: string }
 export type PostUpdate = Partial<PostContent> & { version: number }
 export type FeedDraft = Pick<FeedPost, 'id' | 'body' | 'tags' | 'visibility' | 'photos' | 'version' | 'created_at' | 'updated_at'>
@@ -37,13 +41,20 @@ function photoUrl(value: unknown): value is string | null {
     return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password
   } catch { return false }
 }
-function isPhoto(v: unknown): v is FeedPhoto { return object(v) && nonblank(v.id) && photoUrl(v.url) }
+const isbn = (v: unknown): v is string => typeof v === 'string' && /^97[89]\d{10}$/.test(v)
+const coordinate = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1
+function isBookTag(v: unknown): v is FeedBookTag { return object(v) && isbn(v.isbn13) && nonblank(v.title) && coordinate(v.x) && coordinate(v.y) }
+function isPhoto(v: unknown): v is FeedPhoto {
+  return object(v) && nonblank(v.id) && photoUrl(v.url) && (v.books === undefined ||
+    Array.isArray(v.books) && v.books.length <= 10 && v.books.every(isBookTag) && new Set(v.books.map(book => book.isbn13)).size === v.books.length)
+}
 function isAuthor(v: unknown): v is FeedAuthor { return object(v) && nonblank(v.public_id) && nonblank(v.nickname) }
 function isDraft(v: unknown): v is FeedDraft {
   return object(v) && nonblank(v.id) && nullableText(v.body) &&
     Array.isArray(v.tags) && v.tags.length <= 10 && v.tags.every(tag => nonblank(tag) && [...tag].length <= 30) &&
     visibility(v.visibility) && Array.isArray(v.photos) && v.photos.length <= 5 && v.photos.every(isPhoto) &&
     new Set(v.photos.map(photo => photo.id)).size === v.photos.length &&
+    new Set(v.photos.flatMap(photo => photo.books?.map(book => book.isbn13) ?? [])).size <= 30 &&
     count(v.version) && v.version > 0 && time(v.created_at) && time(v.updated_at)
 }
 function isPost(v: unknown): v is FeedPost {
@@ -201,7 +212,29 @@ export function contentChanges(post: FeedDraft, content: PostContent): PostUpdat
   if (JSON.stringify(post.tags) !== JSON.stringify(content.tags)) patch.tags = content.tags
   if (post.visibility !== content.visibility) patch.visibility = content.visibility
   if (JSON.stringify(post.photos.map(photo => photo.id)) !== JSON.stringify(content.photo_ids)) patch.photo_ids = content.photo_ids
+  if (content.book_tags !== undefined) {
+    const previous = photoBookTags(post.photos.filter(photo => content.photo_ids.includes(photo.id)))
+    // 사진 순서 변경은 태그 변경이 아니다. 사진별 태그 순서는 보존한다.
+    const ordered = (tags: BookTagInput[]) => tags.map(({ photo_id, isbn13, x, y }) => ({ photo_id, isbn13, x, y })).sort((a, b) => a.photo_id.localeCompare(b.photo_id))
+    if (JSON.stringify(ordered(previous)) !== JSON.stringify(ordered(content.book_tags))) patch.book_tags = content.book_tags
+  }
   return patch
+}
+
+export function photoBookTags(photos: { id?: string; books?: FeedBookTag[] }[]): BookTagInput[] {
+  return photos.flatMap(photo => (photo.books ?? []).map(({ isbn13, x, y }) => ({ photo_id: photo.id!, isbn13, x, y })))
+}
+
+export async function registerFeedBook(token: string, isbn13: string): Promise<RegisteredFeedBook> {
+  if (!isbn(isbn13)) throw new ApiResponseError('ISBN을 확인해주세요.')
+  const data = await apiRequest(`/catalog/books/${encodeURIComponent(isbn13)}`, token, { method: 'PUT' })
+  if (!object(data) || data.isbn13 !== isbn13 || !nonblank(data.title) || !Array.isArray(data.authors) ||
+      !data.authors.every(author => typeof author === 'string') || !photoUrl(data.thumbnail_url)) throw new ApiResponseError('책 등록 응답 형식이 올바르지 않습니다.')
+  return data as RegisteredFeedBook
+}
+
+export async function registerTaggedBooks(token: string, tags: BookTagInput[]): Promise<void> {
+  for (const isbn13 of new Set(tags.map(tag => tag.isbn13))) await registerFeedBook(token, isbn13)
 }
 
 export function normalizePostTags(value: string): string[] {

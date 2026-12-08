@@ -7,7 +7,8 @@ import type { CursorPage, FeedPost, FeedProfile, FeedUser, FeedComment } from '.
 import FeedEditor from './FeedEditor'
 import DraftEditor from './DraftEditor'
 import DraftList from './DraftList'
-import type { MyFeedProfile } from './lib/feed'
+import FeedPhotoBooks from './FeedPhotoBooks'
+import type { FeedPhoto, MyFeedProfile } from './lib/feed'
 import ConfirmDialog from './ConfirmDialog'
 import useFeedCooldown from './useFeedCooldown'
 import { ApiError } from './lib/api'
@@ -76,7 +77,9 @@ function PageEnd({ page }: { page: { loading: boolean; error: string; retry: () 
     {page.error ? <button disabled={page.loading} onClick={() => void page.retry()}>다시 불러오기</button> : page.more && <button className="secondary" disabled={page.loading} onClick={() => void page.more?.()}>더 보기</button>}</>
 }
 
-function Photo({ url, label, refresh }: { url: string | null; label: string; refresh: () => Promise<void> }) {
+function Photo({ photo, label, refresh }: { photo: FeedPhoto; label: string; refresh: () => Promise<void> }) {
+  const { url } = photo
+  const [ratio, setRatio] = useState(4 / 5)
   const [failed, setFailed] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const busy = useRef(false)
@@ -87,7 +90,7 @@ function Photo({ url, label, refresh }: { url: string | null; label: string; ref
     setPending(true)
     try { await refresh(); setFailed(null) } finally { busy.current = false; setPending(false) }
   }
-  return <div className="feed-photo">{url && failed !== url ? <img src={url} alt={label} loading="lazy" onLoad={() => { attempted.current = false }} onError={() => { setFailed(url); if (!attempted.current) { attempted.current = true; void reload() } }} /> : <div><p>사진을 불러오지 못했어요.</p><button className="secondary" disabled={pending} onClick={() => void reload()}>{pending ? '불러오는 중…' : '사진 다시 불러오기'}</button></div>}</div>
+  return <div className="feed-photo">{url && failed !== url ? <div className="feed-photo-content" style={{ width: `${Math.min(1, ratio / .8) * 100}%`, height: `${Math.min(1, .8 / ratio) * 100}%` }}><img src={url} alt={label} loading="lazy" onLoad={event => { attempted.current = false; const image = event.currentTarget; if (image.naturalWidth && image.naturalHeight) setRatio(image.naturalWidth / image.naturalHeight) }} onError={() => { setFailed(url); if (!attempted.current) { attempted.current = true; void reload() } }} /><FeedPhotoBooks books={photo.books ?? []} label={label} /></div> : <div><p>사진을 불러오지 못했어요.</p><button className="secondary" disabled={pending} onClick={() => void reload()}>{pending ? '불러오는 중…' : '사진 다시 불러오기'}</button></div>}</div>
 }
 
 function PostCard({ post, onChange, onUnavailable }: { post: FeedPost; onChange: (post: FeedPost) => void; onUnavailable?: () => void }) {
@@ -122,7 +125,7 @@ function PostCard({ post, onChange, onUnavailable }: { post: FeedPost; onChange:
   if (unavailable) return <p role="status">삭제되었거나 볼 수 없는 게시물이에요.</p>
   return <article className="feed-card" aria-label={`${post.author.nickname}의 게시물`}>
     <header><Link to={`/feed/users/${encodeURIComponent(post.author.public_id)}`}>{post.author.nickname}</Link><span>{post.visibility === 'followers' ? '팔로워 공개' : '전체 공개'}</span></header>
-    {post.photos.length > 0 && <div className="feed-photos" aria-label={`게시물 사진 ${post.photos.length}장`} tabIndex={0}>{post.photos.map((photo, index) => <div className="feed-slide" key={photo.id}><Photo url={photo.url} label={`${post.author.nickname}의 게시물 사진 ${index + 1}`} refresh={refresh} /><span className="feed-photo-index">{index + 1}/{post.photos.length}</span></div>)}</div>}
+    {post.photos.length > 0 && <div className="feed-photos" aria-label={`게시물 사진 ${post.photos.length}장`} tabIndex={0}>{post.photos.map((photo, index) => <div className="feed-slide" key={photo.id}><Photo photo={photo} label={`${post.author.nickname}의 게시물 사진 ${index + 1}`} refresh={refresh} /><span className="feed-photo-index">{index + 1}/{post.photos.length}</span></div>)}</div>}
     <div className="feed-card-content"><div className="feed-actions"><button className="secondary" aria-pressed={post.liked_by_me} disabled={busy || unconfirmed || cooldown.blocked} onClick={() => void like()}>{post.liked_by_me ? '♥' : '♡'} 좋아요 {post.like_count}</button><Link to={`/feed/posts/${encodeURIComponent(post.id)}`}>댓글 {post.comment_count}</Link>{post.is_mine && <Link to={`/feed/posts/${encodeURIComponent(post.id)}/edit`}>수정</Link>}</div>
       {error && <p role="alert">{error} <button className="secondary" disabled={busy} onClick={() => void refresh()}>상태 다시 확인</button></p>}
       {post.body && <><p className={`feed-body${!expanded && [...post.body].length > 140 ? ' feed-body-collapsed' : ''}`}>{post.body}</p>{[...post.body].length > 140 && <button className="link-button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? '본문 접기' : '본문 더 보기'}</button>}</>}<div className="feed-tags">{post.tags.map(tag => <Link key={tag} to={`/feed/tags/${encodeURIComponent(tag)}`}>#{tag}</Link>)}</div><time dateTime={post.created_at}>{new Date(post.created_at).toLocaleDateString('ko-KR')}</time></div>

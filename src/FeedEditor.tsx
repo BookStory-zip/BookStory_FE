@@ -6,7 +6,7 @@ import { withAccessToken } from './lib/auth'
 import { ApiError } from './lib/api'
 import { commonErrorMessage, isUnclearWrite } from './lib/errors'
 import { notePhotoError } from './lib/notes'
-import { updatePost, deletePost, getPost, uploadFeedPhoto, validatePost, normalizePostTags, contentChanges } from './lib/feed'
+import { updatePost, deletePost, getPost, uploadFeedPhoto, validateDraft, normalizePostTags, contentChanges, photoBookTags, registerTaggedBooks } from './lib/feed'
 import type { FeedPost, FeedVisibility, PostContent } from './lib/feed'
 import useFeedCooldown from './useFeedCooldown'
 import ConfirmDialog from './ConfirmDialog'
@@ -31,6 +31,7 @@ export default function FeedEditor() {
   const active = useRef(false)
   const pending = useRef<PostContent | null>(null)
   const dirty = useRef(false)
+  const needsBookRegistration = useRef(false)
   const cooldown = useFeedCooldown()
   useEffect(() => {
     active.current = true
@@ -58,12 +59,14 @@ export default function FeedEditor() {
   const disabled = busy || unclear || !ready
   const save = async () => {
     if (locked.current || !ready || cooldown.blocked) return
-    const problem = validatePost(body, photos.map(photo => photo.key))
+    const photosChanged = JSON.stringify(photos.map(photo => photo.id)) !== JSON.stringify(original?.photos.map(photo => photo.id))
+    const problem = photosChanged && !photos.length ? '사진을 한 장 이상 선택해주세요.' : validateDraft(body, photos.map(photo => photo.key))
     const enteredTags = normalizePostTags(tags)
     if (problem || enteredTags.length > 10 || enteredTags.some(tag => !/^[\p{L}\p{N}_]+$/u.test(tag) || [...tag].length > 30)) { setError(problem ?? '태그는 30자 이하의 글자·숫자·밑줄로 최대 10개까지 입력해주세요.'); return }
     locked.current = true; setBusy(true); setError('')
     let checking = Boolean(postId && unclear)
     let uploading = false
+    let registering = false
     try {
       if (checking && postId && pending.current && original) {
         const latest = await withAccessToken(token => getPost(token, postId))
@@ -91,7 +94,13 @@ export default function FeedEditor() {
           if (!active.current) return
           setPhotos([...uploaded])
         }
-        pending.current = { body: body.trim() || null, tags: enteredTags, visibility, photo_ids: uploaded.map(photo => photo.id!) }
+        pending.current = { body: body.trim() || null, tags: enteredTags, visibility, photo_ids: uploaded.map(photo => photo.id!), book_tags: photoBookTags(uploaded) }
+      }
+      if (needsBookRegistration.current) {
+        registering = true
+        await withAccessToken(token => registerTaggedBooks(token, pending.current!.book_tags ?? []))
+        registering = false; needsBookRegistration.current = false
+        if (!active.current) return
       }
       const patch = postId && original ? contentChanges(original, pending.current) : null
       if (patch && Object.keys(patch).length === 1) {
@@ -102,6 +111,10 @@ export default function FeedEditor() {
     } catch (failure) {
       if (!active.current) return
       cooldown.block(failure)
+      if (registering || failure instanceof ApiError && failure.code === 'book_not_registered') {
+        needsBookRegistration.current = true; pending.current = null; setUnclear(false)
+        setError(commonErrorMessage(failure, '책을 다시 등록하지 못했어요. 입력은 유지했으며 다음 저장 때 재등록합니다.')); return
+      }
       if (checking) {
         setUnclear(true); setError(commonErrorMessage(failure, '저장 여부를 확인하지 못했어요. 내용을 보존했으며 수정을 다시 보내지 않았어요.')); return
       }

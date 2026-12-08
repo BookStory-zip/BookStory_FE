@@ -14,6 +14,30 @@ function mount() { render(<MemoryRouter initialEntries={['/feed/posts/post1/edit
 beforeEach(() => { vi.resetAllMocks(); mocks.getPost.mockResolvedValue(post); mocks.updatePost.mockResolvedValue(post) })
 afterEach(cleanup)
 
+test('사진 없는 기존 글도 사진을 보내지 않는 본문 수정은 허용한다', async () => {
+  mocks.getPost.mockResolvedValue({ ...post, photos: [] })
+  mount(); await screen.findByText('기존 본문', { selector: 'textarea' })
+  fireEvent.change(screen.getByLabelText('본문'), { target: { value: '사진 없이 본문만 수정' } })
+  fireEvent.click(screen.getByRole('button', { name: '수정 저장' }))
+  await screen.findByText('게시물 상세')
+  expect(mocks.updatePost.mock.calls[0][2]).toEqual({ version: 1, body: '사진 없이 본문만 수정' })
+})
+
+test('태그 좌표만 수정해도 PATCH에 포함하고 응답 유실 뒤 GET으로 확인한다', async () => {
+  const tagged = { ...post, photos: [{ id: 'oldphoto', url: null, books: [{ isbn13: '9788936434120', title: '소년이 온다', x: .5, y: .5 }] }] }
+  mocks.getPost.mockResolvedValueOnce(tagged).mockResolvedValueOnce({ ...tagged, version: 2, photos: [{ ...tagged.photos[0], books: [{ ...tagged.photos[0].books[0], x: .75 }] }] })
+  mocks.updatePost.mockRejectedValueOnce(new TypeError('offline'))
+  mount(); await screen.findByText('기존 본문', { selector: 'textarea' })
+  fireEvent.click(screen.getByRole('button', { name: '1번 사진 책 태그 편집' }))
+  fireEvent.change(screen.getByLabelText('가로 위치'), { target: { value: '75' } })
+  fireEvent.click(screen.getByRole('button', { name: '태그 편집 완료' }))
+  fireEvent.click(screen.getByRole('button', { name: '수정 저장' }))
+  fireEvent.click(await screen.findByRole('button', { name: '같은 요청으로 결과 확인' }))
+  await screen.findByText('게시물 상세')
+  expect(mocks.updatePost).toHaveBeenCalledTimes(1)
+  expect(mocks.updatePost.mock.calls[0][2]).toEqual({ version: 1, book_tags: [{ photo_id: 'oldphoto', isbn13: '9788936434120', x: .75, y: .5 }] })
+})
+
 test('StrictMode의 늦은 첫 조회가 게시물 수정 입력을 덮지 않는다', async () => {
   let finish!: (value: unknown) => void
   mocks.getPost.mockImplementationOnce(() => new Promise(resolve => { finish = resolve })).mockResolvedValueOnce({ ...post, body: '최신 본문', version: 2 })
