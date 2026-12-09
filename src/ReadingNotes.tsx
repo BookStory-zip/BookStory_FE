@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router'
 import type { ChangeEvent, SubmitEvent } from 'react'
 import { ApiError, createReadingNote, createReadingPhotoNote, deleteReadingNote, deleteNotePhoto, getReadingNotes, updateNotePhoto, updateReadingNote } from './lib/api'
 import type { NoteInput, ReadingNote } from './lib/api'
@@ -317,6 +318,7 @@ export default function ReadingNotes({ userBookId, today, blocked, onBusyChange 
         </span>
       </div>
       <NoteText note={item} onRefresh={refreshPhotos} blocked={locked} />
+      {!locked && editor === null && <p><Link to={`/feed/new?book=${encodeURIComponent(item.user_book_id)}&note=${encodeURIComponent(item.id)}`}>피드에 쓰기</Link></p>}
       {photoInputs(item)}
       {item.has_photo && (item.quote || item.thought
         ? <button type="button" disabled={locked || editor !== null} onClick={() => void write((token) => deleteNotePhoto(token, item.id), '사진을 삭제했습니다.', (failure) => notePhotoError(failure, '삭제'), true)}>사진 삭제</button>

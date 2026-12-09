@@ -6,6 +6,32 @@ export const FULL_CROP: Crop = { x: 0, y: 0, width: 1, height: 1 }
 const MIN_SIZE = .02
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value))
 
+// 정규화한 영역을 원본 이미지의 종횡비에 맞춰 안쪽으로 제한한다.
+export function fitCrop(crop: Crop, imageRatio: number, targetRatio: number): Crop {
+  const normalized = targetRatio / imageRatio
+  const width = Math.min(crop.width, crop.height * normalized)
+  const height = width / normalized
+  return { x: crop.x + (crop.width - width) / 2, y: crop.y + (crop.height - height) / 2, width, height }
+}
+
+export function editRatioCrop(crop: Crop, start: Point, end: Point, action: CropAction, imageRatio: number, targetRatio: number): Crop {
+  if (action === 'move') return editCrop(crop, start, end, action)
+  const ratio = targetRatio / imageRatio
+  const dx = end.x - start.x, dy = end.y - start.y
+  const west = action === 'draw' ? dx < 0 || (dx === 0 && start.x > .5) : action.includes('w')
+  const north = action === 'draw' ? dy < 0 || (dy === 0 && start.y > .5) : action.includes('n')
+  const anchorX = action === 'draw' ? start.x : west ? crop.x + crop.width : crop.x
+  const anchorY = action === 'draw' ? start.y : north ? crop.y + crop.height : crop.y
+  // 세로 조작도 원본 좌표의 가로 길이로 환산해 가장 많이 움직인 축을 따른다.
+  const horizontal = (west ? -dx : dx)
+  const vertical = (north ? -dy : dy) * ratio
+  const delta = Math.abs(horizontal) >= Math.abs(vertical) ? horizontal : vertical
+  const maximum = Math.min(west ? anchorX : 1 - anchorX, (north ? anchorY : 1 - anchorY) * ratio)
+  const width = clamp((action === 'draw' ? 0 : crop.width) + delta, Math.min(MIN_SIZE, maximum), maximum)
+  const height = width / ratio
+  return { x: Math.max(0, west ? anchorX - width : anchorX), y: Math.max(0, north ? anchorY - height : anchorY), width, height }
+}
+
 export function editCrop(crop: Crop, start: Point, end: Point, action: CropAction): Crop {
   const dx = end.x - start.x, dy = end.y - start.y
   if (action === 'move') return { ...crop, x: clamp(crop.x + dx, 0, 1 - crop.width), y: clamp(crop.y + dy, 0, 1 - crop.height) }

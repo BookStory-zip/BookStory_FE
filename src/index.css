@@ -318,7 +318,7 @@ main.app {
     z-index: 10;
     inset: auto 0 0;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     gap: 0;
     width: 100%;
     margin: 0;
@@ -2297,4 +2297,70 @@ button.more {
   button:active:not(:disabled) {
     transform: none;
   }
+}
+/* 피드는 기존 서재의 색과 글꼴을 유지하고 사진에 시선을 모은다. */
+.feed-page { max-width: 620px; margin-inline: auto; }
+.feed-top, .feed-card header, .feed-actions { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.feed-top { padding-block: 1rem; }
+.feed-top button { width: auto; margin: 0; }
+.feed-editor h1 { margin: 0; font-size: clamp(1.3rem, 4vw, 1.8rem); }
+.feed-editor form { margin-top: 1rem; min-width: 0; }
+.feed-editor form > * { min-width: 0; }
+.feed-editor button { white-space: normal; overflow-wrap: anywhere; }
+.feed-editor .feed-actions button { flex: 1; min-width: 0; }
+.feed-edit-photos > div > div { display: flex; gap: .4rem; }
+.feed-edit-photos button { width: auto; margin-block: .4rem; }
+.feed-card { margin-block: 1.5rem; border: 1px solid var(--color-rule); background: var(--color-surface); border-radius: 12px; overflow: hidden; }
+.feed-card header { padding: 1rem; }
+.feed-card header span, .feed-card time { color: var(--color-muted); font-size: .8rem; }
+.feed-photos { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; }
+.feed-slide { flex: 0 0 100%; min-width: 0; position: relative; scroll-snap-align: start; }
+.feed-photo { position: relative; aspect-ratio: 4 / 5; display: grid; place-items: center; background: #101913; }
+.feed-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.feed-photo-index { position: absolute; top: .75rem; right: .75rem; padding: .15rem .5rem; border-radius: 1rem; background: #000a; color: #fff; font-size: .75rem; }
+.feed-card-content { padding: 1rem; }
+.feed-actions { justify-content: flex-start; font-size: .875rem; }
+.feed-actions button { width: auto; margin: 0; padding: .5rem .75rem; }
+.feed-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.feed-body-collapsed { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.feed-tags { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: .75rem; }
+.feed-comment { padding: 1rem 0; border-bottom: 1px solid var(--color-rule); }
+.feed-replies { padding-left: 1rem; border-left: 2px solid var(--color-rule); }
+.feed-edit-photos { display: flex; gap: .75rem; overflow-x: auto; }
+.feed-edit-photos > div { flex: 0 0 140px; }
+.feed-edit-photos img { width: 140px; aspect-ratio: 4 / 5; object-fit: contain; }
+.feed-photo-content { position: relative; }
+.feed-book-toggle { position: absolute; right: .65rem; bottom: .65rem; z-index: 2; display: flex; align-items: center; justify-content: center; gap: .25rem; width: auto; min-width: 44px; min-height: 44px; margin: 0; padding: .45rem; border: 1px solid #fff6; border-radius: 50%; background: #142018e8; color: #fff; }
+.feed-book-tags, .feed-book-labels { position: absolute; inset: 0; pointer-events: none; }
+.feed-book-list { position: absolute; z-index: 4; right: .65rem; bottom: 3.9rem; left: .65rem; max-height: 40%; margin: 0; padding: .25rem .65rem; overflow-y: auto; overscroll-behavior: contain; border-radius: .35rem; background: #0a140df5; list-style: none; pointer-events: auto; }
+.feed-book-list a { display: flex; align-items: center; min-height: 44px; padding-block: .5rem; color: #fff; font-size: .85rem; line-height: 1.35; overflow-wrap: anywhere; text-decoration: none; }
+.feed-book-toggle:hover:not(:disabled) { background-color: #26392b; }
+.feed-book-label { position: absolute; z-index: 1; display: block; height: 44px; min-height: 44px; max-width: min(45%, 16rem); padding: 8px .65rem; border-radius: .35rem; background: #0a140dec; color: #fff; font-size: .8rem; line-height: 28px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; pointer-events: auto; text-decoration: none; }
+.feed-book-label:focus-visible { z-index: 5; }
+.feed-book-editor { min-width: 0; }
+.feed-book-editor h2 { font-size: 1rem; }
+.feed-book-editor > label { display: block; margin-top: .75rem; }
+.feed-book-editor > select { width: 100%; margin-block: .25rem; }
+.feed-book-editor > input { margin-block: .25rem .75rem; }
+.feed-tag-canvas { position: relative; display: block; width: 100%; max-width: 400px; margin: .75rem auto; padding: 0; border: 0; border-radius: 0; background: transparent; line-height: 0; cursor: crosshair; }
+.feed-tag-canvas img { display: block; width: 100%; height: auto; }
+.feed-tag-canvas:disabled { opacity: 1; }
+.feed-book-marker { position: absolute; width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; background: #163c24; transform: translate(-50%, -50%); pointer-events: none; }
+.feed-book-marker.is-selected { background: var(--accent, #b7d778); outline: 2px solid #182516; }
+.feed-book-selections, .feed-book-results { padding: 0; list-style: none; }
+.feed-book-selections li { display: flex; align-items: center; gap: .5rem; }
+.feed-book-selections li > :first-child { flex: 1; }
+.feed-book-results button { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; }
+.feed-book-results small { color: var(--color-muted); }
+.feed-tag-position input { width: 100%; }
+.feed-edit-photos button { font-size: .75rem; padding: .4rem; }
+.feed-editor fieldset { min-width: 0; }
+.feed-draft-list { list-style: none; padding: 0; }
+.feed-draft-list h2 { font-size: 1.1rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.feed-draft-list img { width: 96px; height: 120px; object-fit: contain; }
+.feed-draft-list time { color: var(--color-muted); font-size: .8rem; }
+.feed-draft-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; }
+@media (max-width: 640px) {
+  body:has(.feed-editor) .app-header .app-nav { display: none; }
+  .feed-page > h1, .feed-top { padding-inline: .25rem; }
 }

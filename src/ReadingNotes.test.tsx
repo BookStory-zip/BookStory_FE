@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { MemoryRouter } from 'react-router'
 import { ApiError, ApiResponseError } from './lib/api'
 import type { ReadingNote } from './lib/api'
 import ReadingNotes from './ReadingNotes'
@@ -31,7 +32,7 @@ const note = (id: string, patch: Partial<ReadingNote> = {}): ReadingNote => ({
   created_at: '2026-11-01T01:00:00Z', updated_at: '2026-11-01T01:00:00Z', has_photo: false, photo_url: null, ...patch,
 })
 const onBusyChange = vi.fn()
-const renderNotes = (blocked = false) => render(<ReadingNotes userBookId="ub-1" today="2026-11-04" blocked={blocked} onBusyChange={onBusyChange} />)
+const renderNotes = (blocked = false) => render(<MemoryRouter><ReadingNotes userBookId="ub-1" today="2026-11-04" blocked={blocked} onBusyChange={onBusyChange} /></MemoryRouter>)
 
 beforeEach(() => {
   vi.resetAllMocks()

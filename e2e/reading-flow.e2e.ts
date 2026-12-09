@@ -143,7 +143,7 @@ test('공통 타이머는 화면 이동·접기·저장 중 이동에도 같은 
     return false
   })
   await page.goto('/')
-  await expect(page.getByRole('navigation', { name: '주요 메뉴' }).getByRole('link')).toHaveCount(4)
+  await expect(page.getByRole('navigation', { name: '주요 메뉴' }).getByRole('link')).toHaveCount(5)
   const edgeHandle = page.getByRole('button', { name: '타이머 열기', exact: true })
   const handleBox = await edgeHandle.boundingBox()
   expect(handleBox!.width).toBeGreaterThanOrEqual(44)
